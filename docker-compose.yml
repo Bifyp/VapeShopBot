@@ -1,0 +1,39 @@
+services:
+  bot:
+    build: ./bot
+    container_name: mmm-bot
+    restart: unless-stopped
+    env_file: ./bot/.env
+    volumes:
+      - db-data:/app
+    depends_on:
+      - api
+
+  api:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    container_name: mmm-api
+    restart: unless-stopped
+    env_file: ./bot/.env
+    ports:
+      - "8000:8000"
+    volumes:
+      - db-data:/app/bot:ro
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  webapp:
+    build: ./webapp
+    container_name: mmm-webapp
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    depends_on:
+      - api
+
+volumes:
+  db-data:
