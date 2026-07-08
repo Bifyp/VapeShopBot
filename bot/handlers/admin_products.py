@@ -6,7 +6,7 @@ from aiogram.fsm.state import State, StatesGroup
 from handlers.admin import is_admin
 from db.database import (
     get_products, get_product, add_product, update_product, delete_product,
-    get_categories, get_category,
+    get_categories, get_category, update_product_stock,
 )
 from keyboards.inline import (
     products_keyboard, product_list_kb, product_detail_kb,
@@ -65,6 +65,8 @@ async def cb_prod_detail(callback: CallbackQuery) -> None:
     status = "✅ Активен" if prod["active"] else "❌ Скрыт"
     badge = prod["badge"] or "—"
     old_p = f" <s>{prod['old_price']} zł</s>" if prod.get("old_price") else ""
+    stock = prod.get("stock", 0)
+    stock_status = "✅ В наличии" if stock > 0 else "❌ Нет в наличии"
     text = (
         f"📦 <b>{prod['brand']} {prod['name']}</b>\n\n"
         f"📂 Категория: {cat_name}\n"
@@ -72,6 +74,7 @@ async def cb_prod_detail(callback: CallbackQuery) -> None:
         f"💨 Никотин: {prod.get('nicotine') or '—'}\n"
         f"💰 Цена: <b>{prod['price']} zł</b>{old_p}\n"
         f"🏷 Бейдж: {badge}\n"
+        f"📊 Остаток: <b>{stock} шт</b> {stock_status}\n"
         f"Статус: {status}"
     )
     if prod.get("photo_id"):
@@ -199,7 +202,7 @@ async def cb_prod_edit(callback: CallbackQuery, state: FSMContext) -> None:
     labels = {
         "brand": "бренд", "name": "название", "flavor": "вкус",
         "nicotine": "никотин", "price": "цену", "old_price": "старую цену",
-        "photo": "фото",
+        "photo": "фото", "stock": "остаток (количество)",
     }
     label = labels.get(field, field)
     if field == "photo":
@@ -229,6 +232,15 @@ async def on_prod_edit(message: Message, state: FSMContext) -> None:
             await message.answer("❌ Введите число")
             return
         await update_product(prod_id, **{field: val})
+    elif field == "stock":
+        try:
+            val = int(message.text)
+            if val < 0:
+                raise ValueError
+        except ValueError:
+            await message.answer("❌ Введите целое число >= 0")
+            return
+        await update_product_stock(prod_id, val)
     else:
         await update_product(prod_id, **{field: message.text.strip()})
 

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { CartItem } from '../types'
 import { api } from '../api/client'
 
@@ -19,12 +19,59 @@ export function CartPage({
 }) {
   const [phone, setPhone] = useState('')
   const [address, setAddress] = useState('')
+  const [promoCode, setPromoCode] = useState('')
+  const [promoDiscount, setPromoDiscount] = useState(0)
+  const [promoMessage, setPromoMessage] = useState('')
+  const [checkingPromo, setCheckingPromo] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [success, setSuccess] = useState(false)
+  const [error, setError] = useState('')
+  const [createdOrderId, setCreatedOrderId] = useState<number | null>(null)
+  const [minFreeDelivery, setMinFreeDelivery] = useState(200)
+  const [currency, setCurrency] = useState('zł')
+  const [minOrderAmount, setMinOrderAmount] = useState(50)
+
+  useEffect(() => {
+    // Загружаем настройки магазина
+    api.getSettings().then(settings => {
+      setMinFreeDelivery(parseFloat(settings.min_free_delivery))
+      setCurrency(settings.currency)
+      setMinOrderAmount(parseFloat(settings.min_order_amount))
+    }).catch(() => {
+      // Используем значения по умолчанию
+    })
+  }, [])
+
+  const finalTotal = total - promoDiscount
+
+  const needForFreeDelivery = minFreeDelivery - total
+  const hasFreeDelivery = total >= minFreeDelivery
+
+  const handleCheckPromo = async () => {
+    if (!promoCode.trim()) return
+    setCheckingPromo(true)
+    setPromoMessage('')
+    try {
+      const result = await api.validatePromoCode(promoCode, total)
+      if (result.valid) {
+        setPromoDiscount(result.discount)
+        setPromoMessage(`✅ ${result.message}`)
+      } else {
+        setPromoDiscount(0)
+        setPromoMessage(`❌ ${result.message}`)
+      }
+    } catch (e) {
+      setPromoDiscount(0)
+      setPromoMessage('❌ Ошибка проверки промокода')
+    } finally {
+      setCheckingPromo(false)
+    }
+  }
 
   const handleOrder = async () => {
     if (!phone.trim() || !address.trim()) return
     setSubmitting(true)
+    setError('')
     try {
       const orderItems = items.map(i => ({
         product_id: i.product.id,
@@ -32,11 +79,31 @@ export function CartPage({
         price: i.product.price,
         quantity: i.quantity,
       }))
-      await api.createOrder(orderItems, phone, address)
+      const result = await api.createOrder(orderItems, phone, address)
+      setCreatedOrderId(result.order_id)
       setSuccess(true)
       onClear()
-    } catch (e) {
-      console.error(e)
+    } catch (e: any) {
+      console.error('Order error:', e)
+      const errorMessages: Record<string, string> = {
+        ERR_RATE_LIMIT: 'Слишком много заказов. Попробуйте через 20 минут',
+        ERR_AUTH: 'Ошибка авторизации. Перезапустите приложение из бота',
+        ERR_FORBIDDEN: 'Доступ запрещен',
+        ERR_NOT_FOUND: 'Ресурс не найден',
+        ERR_BAD_REQUEST: 'Неверные данные заказа. Проверьте наличие товаров.',
+        ERR_VALIDATION: 'Проверьте данные: телефон (мин. 8 символов), адрес (мин. 5 символов)',
+        ERR_SERVER: 'Ошибка сервера. Попробуйте позже',
+        ERR_NETWORK: 'Нет соединения с сервером',
+        ERR_UNKNOWN: 'Неизвестная ошибка',
+      }
+      let errorMsg = errorMessages[e.message] || `Ошибка: ${e.message}`
+
+      // Специальная обработка для ошибок остатков
+      if (e.message.includes('закончились') || e.message.includes('Недостаточно')) {
+        errorMsg = e.message
+      }
+
+      setError(errorMsg)
     } finally {
       setSubmitting(false)
     }
@@ -47,6 +114,7 @@ export function CartPage({
       <div className="p-6 text-center">
         <p className="text-4xl mb-4">✅</p>
         <h2 className="text-xl font-bold text-white mb-2">Заказ оформлен!</h2>
+        {createdOrderId && <p className="text-white mb-1">Номер заказа: #{createdOrderId}</p>}
         <p className="text-gray-400 mb-6">Мы свяжемся с вами в ближайшее время</p>
         <button onClick={onClose} className="px-6 py-2 bg-white text-black rounded-full font-medium">
           На главную
@@ -107,15 +175,66 @@ export function CartPage({
       </div>
 
       <div className="bg-dark-card rounded-xl p-4 mb-4">
+        {/* Информация о бесплатной доставке */}
+        {!hasFreeDelivery && needForFreeDelivery > 0 && (
+          <div className="mb-4 p-3 bg-blue-500/20 border border-blue-500/50 rounded-lg text-blue-200 text-sm">
+            🚚 Добавьте еще <b>{needForFreeDelivery.toFixed(2)} {currency}</b> для бесплатной доставки!
+          </div>
+        )}
+        {hasFreeDelivery && (
+          <div className="mb-4 p-3 bg-green-500/20 border border-green-500/50 rounded-lg text-green-200 text-sm">
+            ✅ <b>Бесплатная доставка!</b>
+          </div>
+        )}
+
         <div className="flex justify-between text-white font-bold text-lg mb-4">
           <span>Итого:</span>
-          <span>{total.toFixed(2)} zł</span>
+          <div className="text-right">
+            {promoDiscount > 0 && (
+              <div className="text-sm text-gray-400 line-through font-normal">{total.toFixed(2)} {currency}</div>
+            )}
+            <span>{finalTotal.toFixed(2)} {currency}</span>
+          </div>
         </div>
+
+        {/* Минимальная сумма заказа */}
+        {finalTotal < minOrderAmount && (
+          <div className="mb-4 p-3 bg-yellow-500/20 border border-yellow-500/50 rounded-lg text-yellow-200 text-sm">
+            ⚠️ Минимальная сумма заказа: <b>{minOrderAmount.toFixed(2)} {currency}</b>
+          </div>
+        )}
+
+        {/* Промокод */}
+        <div className="mb-4">
+          <div className="flex gap-2 mb-2">
+            <input
+              type="text"
+              placeholder="Промокод"
+              value={promoCode}
+              onChange={e => setPromoCode(e.target.value.toUpperCase())}
+              className="flex-1 bg-dark-border rounded-lg px-3 py-2 text-white text-sm outline-none focus:ring-1 focus:ring-white/30"
+            />
+            <button
+              onClick={handleCheckPromo}
+              disabled={checkingPromo || !promoCode.trim()}
+              className="px-4 py-2 bg-white/10 text-white rounded-lg text-sm font-medium disabled:opacity-40 hover:bg-white/20 transition"
+            >
+              {checkingPromo ? '...' : 'Применить'}
+            </button>
+          </div>
+          {promoMessage && (
+            <p className={`text-xs ${promoMessage.startsWith('✅') ? 'text-green-400' : 'text-red-400'}`}>
+              {promoMessage}
+            </p>
+          )}
+        </div>
+
         <input
           type="tel"
           placeholder="Телефон"
           value={phone}
           onChange={e => setPhone(e.target.value)}
+          minLength={8}
           className="w-full bg-dark-border rounded-lg px-3 py-2 text-white text-sm mb-2 outline-none focus:ring-1 focus:ring-white/30"
         />
         <input
@@ -123,11 +242,17 @@ export function CartPage({
           placeholder="Адрес доставки"
           value={address}
           onChange={e => setAddress(e.target.value)}
+          minLength={5}
           className="w-full bg-dark-border rounded-lg px-3 py-2 text-white text-sm mb-4 outline-none focus:ring-1 focus:ring-white/30"
         />
+        {error && (
+          <div className="mb-4 p-3 bg-red-500/20 border border-red-500/50 rounded-lg text-red-200 text-sm">
+            {error}
+          </div>
+        )}
         <button
           onClick={handleOrder}
-          disabled={submitting || !phone.trim() || !address.trim()}
+          disabled={submitting || !phone.trim() || !address.trim() || finalTotal < minOrderAmount}
           className="w-full py-3 bg-white text-black rounded-full font-bold text-sm disabled:opacity-40 transition"
         >
           {submitting ? 'Оформляем...' : 'Оформить заказ'}

@@ -2,10 +2,12 @@ export function Header({
   cartCount,
   onCartClick,
   onSearchClick,
+  onSupportClick,
 }: {
   cartCount: number
   onCartClick: () => void
   onSearchClick: () => void
+  onSupportClick: () => void
 }) {
   return (
     <header className="sticky top-0 z-50 bg-dark-bg/90 backdrop-blur-md px-4 py-3 flex items-center justify-between border-b border-dark-border">
@@ -13,6 +15,11 @@ export function Header({
         MMM<span className="text-gray-500 text-sm font-normal">.PL</span>
       </h1>
       <div className="flex items-center gap-3">
+        <button onClick={onSupportClick} className="text-gray-400 hover:text-white transition">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+          </svg>
+        </button>
         <button onClick={onSearchClick} className="text-gray-400 hover:text-white transition">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             <circle cx="11" cy="11" r="8" />

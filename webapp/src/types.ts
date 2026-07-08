@@ -19,6 +19,7 @@ export interface Product {
   old_price: number | null
   photo_id: string | null
   badge: 'HIT' | 'NEW' | 'SALE' | null
+  stock: number
   active: number
 }
 

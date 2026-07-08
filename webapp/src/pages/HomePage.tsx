@@ -21,20 +21,40 @@ export function HomePage({
   const [activeTab, setActiveTab] = useState<number | null>(null)
   const [allProducts, setAllProducts] = useState<Product[]>([])
   const [loading, setLoading] = useState(true)
+  const [workingHours, setWorkingHours] = useState<string>('')
+
+  const handleFAQ = () => {
+    alert(`Часто задаваемые вопросы:
+
+• Как оформить заказ?
+  Добавьте товары в корзину, укажите телефон и адрес доставки.
+
+• Сколько стоит доставка?
+  Бесплатная доставка от 200 zł. Иначе стоимость уточняйте у менеджера.
+
+• Время работы: ${workingHours}
+
+• Минимальная сумма заказа: 50 zł
+
+• Как связаться с поддержкой?
+  Нажмите на иконку чата в шапке приложения.`)
+  }
 
   useEffect(() => {
     let mounted = true
     async function load() {
       try {
-        const [cats, prms, all] = await Promise.all([
+        const [cats, prms, all, settings] = await Promise.all([
           api.getCategories(),
           api.getPromos(),
           api.getProducts({ limit: 200 }),
+          api.getSettings(),
         ])
         if (!mounted) return
         setCategories(cats)
         setPromos(prms)
         setAllProducts(all)
+        setWorkingHours(settings.working_hours)
 
         const byCategory: Record<number, Product[]> = {}
         for (const cat of cats) {
@@ -63,7 +83,7 @@ export function HomePage({
 
   return (
     <div className="pb-20">
-      <HeroBanner />
+      <HeroBanner workingHours={workingHours} onFAQ={handleFAQ} />
       <StatsBar />
       <CategoryTabs categories={categories} active={activeTab} onSelect={setActiveTab} />
 

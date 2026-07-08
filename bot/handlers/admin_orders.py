@@ -1,8 +1,8 @@
-from aiogram import Router, F
+from aiogram import Router, F, Bot
 from aiogram.types import CallbackQuery
 
 from handlers.admin import is_admin
-from config import ORDER_STATUS_LABELS
+from config import ORDER_STATUS_LABELS, BOT_TOKEN
 from db.database import get_all_orders, get_order_by_id, update_order_status
 from keyboards.inline import orders_keyboard, order_list_kb, order_detail_kb, back_to
 
@@ -69,7 +69,11 @@ async def cb_order_change_status(callback: CallbackQuery) -> None:
     label = ORDER_STATUS_LABELS.get(new_status, new_status)
     await callback.answer(f"✅ Статус: {label}")
 
+    # Уведомляем пользователя об изменении статуса
     order = await get_order_by_id(order_id)
+    if order and BOT_TOKEN:
+        await _notify_user_status_change(callback.bot, order, new_status)
+
     if order:
         status_label = ORDER_STATUS_LABELS.get(order["status"], order["status"])
         text = (
@@ -85,3 +89,28 @@ async def cb_order_change_status(callback: CallbackQuery) -> None:
         for item in order.get("items", []):
             text += f"  • {item['product_name']} × {item['quantity']} — {item['price']} zł\n"
         await callback.message.edit_text(text, reply_markup=order_detail_kb(order_id, order["status"]))
+
+
+async def _notify_user_status_change(bot: Bot, order: dict, new_status: str) -> None:
+    """Уведомить пользователя об изменении статуса заказа"""
+    status_messages = {
+        "confirmed": "✅ <b>Заказ #{} подтвержден!</b>\n\nВаш заказ принят в обработку.",
+        "processing": "📦 <b>Заказ #{} в обработке</b>\n\nМы готовим ваш заказ к отправке.",
+        "delivered": "🚚 <b>Заказ #{} доставлен!</b>\n\nСпасибо за покупку! Будем рады видеть вас снова.",
+        "cancelled": "❌ <b>Заказ #{} отменен</b>\n\nЕсли у вас есть вопросы, свяжитесь с нами.",
+    }
+
+    message = status_messages.get(new_status)
+    if not message:
+        return
+
+    text = message.format(order["id"])
+    text += f"\n\n📦 <b>Товары:</b>\n"
+    for item in order.get("items", []):
+        text += f"  • {item['product_name']} × {item['quantity']}\n"
+    text += f"\n💰 <b>Итого: {order['total']} zł</b>"
+
+    try:
+        await bot.send_message(order["tg_id"], text)
+    except Exception as e:
+        print(f"Failed to notify user {order['tg_id']}: {e}")

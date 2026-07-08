@@ -38,6 +38,7 @@ async def cb_stats(callback: CallbackQuery) -> None:
     if not is_admin(callback.from_user.id):
         return
     stats = await get_stats()
+
     text = (
         "📊 <b>Статистика</b>\n\n"
         f"👥 Пользователей: {stats['total_users']}\n"
@@ -45,13 +46,20 @@ async def cb_stats(callback: CallbackQuery) -> None:
         f"📂 Категорий: {stats['active_categories']}\n"
         f"📋 Заказов: {stats['total_orders']}\n"
         f"💰 Выручка: {stats['revenue']:.2f} zł\n"
+        f"💵 Средний чек: {stats['avg_order']:.2f} zł\n"
         f"📅 За 24ч: {stats['orders_24h']}\n"
     )
+
     if stats.get("orders_by_status"):
-        text += "\n📦 По статусам:\n"
+        text += "\n📦 <b>По статусам:</b>\n"
         for st, cnt in stats["orders_by_status"].items():
             label = ORDER_STATUS_LABELS.get(st, st)
             text += f"  {label}: {cnt}\n"
+
+    if stats.get("top_products"):
+        text += "\n🔥 <b>Топ товаров:</b>\n"
+        for i, prod in enumerate(stats["top_products"], 1):
+            text += f"  {i}. {prod['name']} — {prod['sold']} шт\n"
 
     await callback.message.edit_text(text, reply_markup=back_to("admin"))
     await callback.answer()

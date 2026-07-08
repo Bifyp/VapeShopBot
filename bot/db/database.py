@@ -211,13 +211,14 @@ async def add_product(
     old_price: Optional[float] = None,
     photo_id: Optional[str] = None,
     badge: Optional[str] = None,
+    stock: int = 0,
 ) -> int:
     db = await get_db()
     cur = await db.execute(
         """INSERT INTO products
-           (category_id, brand, name, flavor, nicotine, puffs_or_pods, price, old_price, photo_id, badge)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-        (category_id, brand, name, flavor, nicotine, puffs_or_pods, price, old_price, photo_id, badge),
+           (category_id, brand, name, flavor, nicotine, puffs_or_pods, price, old_price, photo_id, badge, stock)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (category_id, brand, name, flavor, nicotine, puffs_or_pods, price, old_price, photo_id, badge, stock),
     )
     await db.commit()
     return cur.lastrowid
@@ -227,7 +228,7 @@ async def update_product(product_id: int, **kwargs: Any) -> None:
     db = await get_db()
     allowed = {
         "category_id", "brand", "name", "flavor", "nicotine",
-        "puffs_or_pods", "price", "old_price", "photo_id", "badge", "active",
+        "puffs_or_pods", "price", "old_price", "photo_id", "badge", "active", "stock",
     }
     fields = {k: v for k, v in kwargs.items() if k in allowed and v is not None}
     if not fields:
@@ -242,6 +243,32 @@ async def delete_product(product_id: int) -> None:
     db = await get_db()
     await db.execute("DELETE FROM products WHERE id = ?", (product_id,))
     await db.commit()
+
+
+async def update_product_stock(product_id: int, stock: int) -> None:
+    """Обновить остаток товара"""
+    db = await get_db()
+    await db.execute(
+        "UPDATE products SET stock = ? WHERE id = ?", (stock, product_id)
+    )
+    await db.commit()
+
+
+async def decrease_product_stock(product_id: int, quantity: int) -> bool:
+    """Уменьшить остаток товара. Возвращает True если успешно, False если недостаточно товара"""
+    db = await get_db()
+    cur = await db.execute("SELECT stock FROM products WHERE id = ?", (product_id,))
+    row = await cur.fetchone()
+    if not row:
+        return False
+    current_stock = row[0]
+    if current_stock < quantity:
+        return False
+    await db.execute(
+        "UPDATE products SET stock = stock - ? WHERE id = ?", (quantity, product_id)
+    )
+    await db.commit()
+    return True
 
 
 # --- Promotions ---
@@ -402,4 +429,328 @@ async def get_stats() -> Dict[str, Any]:
     )
     stats["orders_24h"] = (await cur.fetchone())[0]
 
+    # Средний чек
+    cur = await db.execute(
+        "SELECT COALESCE(AVG(total), 0) FROM orders WHERE status IN ('confirmed','processing','delivered')"
+    )
+    stats["avg_order"] = (await cur.fetchone())[0]
+
+    # Топ 5 товаров
+    cur = await db.execute(
+        """SELECT p.brand, p.name, SUM(oi.quantity) as total_sold
+           FROM order_items oi
+           JOIN products p ON oi.product_id = p.id
+           JOIN orders o ON oi.order_id = o.id
+           WHERE o.status IN ('confirmed','processing','delivered')
+           GROUP BY oi.product_id
+           ORDER BY total_sold DESC
+           LIMIT 5"""
+    )
+    stats["top_products"] = [
+        {"name": f"{r[0]} {r[1]}", "sold": r[2]}
+        for r in await cur.fetchall()
+    ]
+
     return stats
+
+
+# --- Promo Codes ---
+
+async def get_promo_code(code: str) -> Optional[Dict[str, Any]]:
+    """Получить промокод по коду"""
+    db = await get_db()
+    cur = await db.execute(
+        "SELECT * FROM promo_codes WHERE code = ? AND active = 1",
+        (code.upper(),)
+    )
+    row = await cur.fetchone()
+    return dict(row) if row else None
+
+
+async def validate_promo_code(code: str, order_amount: float) -> tuple[bool, str, float]:
+    """
+    Валидировать промокод и вернуть (valid, message, discount_amount)
+    """
+    promo = await get_promo_code(code)
+
+    if not promo:
+        return False, "Промокод не найден или неактивен", 0.0
+
+    # Проверка срока действия
+    if promo.get("expires_at"):
+        from datetime import datetime
+        expires = datetime.fromisoformat(promo["expires_at"])
+        if datetime.now() > expires:
+            return False, "Промокод истек", 0.0
+
+    # Проверка минимальной суммы
+    if order_amount < promo.get("min_order_amount", 0):
+        return False, f"Минимальная сумма заказа: {promo['min_order_amount']} zł", 0.0
+
+    # Проверка лимита использований
+    if promo.get("max_uses") and promo.get("used_count", 0) >= promo["max_uses"]:
+        return False, "Промокод исчерпан", 0.0
+
+    # Расчет скидки
+    if promo["discount_type"] == "percent":
+        discount = order_amount * (promo["discount_value"] / 100)
+    else:  # fixed
+        discount = promo["discount_value"]
+
+    discount = min(discount, order_amount)  # Скидка не может быть больше суммы заказа
+
+    return True, f"Скидка {promo['discount_value']}{'%' if promo['discount_type'] == 'percent' else ' zł'}", discount
+
+
+async def use_promo_code(code: str) -> None:
+    """Увеличить счетчик использований промокода"""
+    db = await get_db()
+    await db.execute(
+        "UPDATE promo_codes SET used_count = used_count + 1 WHERE code = ?",
+        (code.upper(),)
+    )
+    await db.commit()
+
+
+async def get_all_promo_codes(active_only: bool = False) -> List[Dict[str, Any]]:
+    """Получить все промокоды"""
+    db = await get_db()
+    if active_only:
+        cur = await db.execute("SELECT * FROM promo_codes WHERE active = 1 ORDER BY created_at DESC")
+    else:
+        cur = await db.execute("SELECT * FROM promo_codes ORDER BY created_at DESC")
+    return [dict(r) for r in await cur.fetchall()]
+
+
+async def add_promo_code(
+    code: str,
+    discount_type: str,
+    discount_value: float,
+    min_order_amount: float = 0,
+    max_uses: Optional[int] = None,
+    expires_at: Optional[str] = None
+) -> int:
+    """Добавить новый промокод"""
+    db = await get_db()
+    cur = await db.execute(
+        """INSERT INTO promo_codes (code, discount_type, discount_value, min_order_amount, max_uses, expires_at)
+           VALUES (?, ?, ?, ?, ?, ?)""",
+        (code.upper(), discount_type, discount_value, min_order_amount, max_uses, expires_at)
+    )
+    await db.commit()
+    return cur.lastrowid
+
+
+async def update_promo_code(promo_id: int, **kwargs: Any) -> None:
+    """Обновить промокод"""
+    db = await get_db()
+    allowed = {"code", "discount_type", "discount_value", "min_order_amount", "max_uses", "active", "expires_at"}
+    fields = {k: v for k, v in kwargs.items() if k in allowed and v is not None}
+    if not fields:
+        return
+    sets = ", ".join(f"{k} = ?" for k in fields)
+    params = list(fields.values()) + [promo_id]
+    await db.execute(f"UPDATE promo_codes SET {sets} WHERE id = ?", params)
+    await db.commit()
+
+
+async def delete_promo_code(promo_id: int) -> None:
+    """Удалить промокод"""
+    db = await get_db()
+    await db.execute("DELETE FROM promo_codes WHERE id = ?", (promo_id,))
+    await db.commit()
+
+
+# --- User Management Extensions ---
+
+async def search_user(query: str) -> List[Dict[str, Any]]:
+    """Поиск пользователя по ID, username или имени"""
+    db = await get_db()
+
+    # Если query - число, ищем по tg_id
+    if query.isdigit():
+        cur = await db.execute(
+            "SELECT * FROM users WHERE tg_id = ?",
+            (int(query),)
+        )
+    else:
+        # Иначе ищем по username или имени
+        search_pattern = f"%{query}%"
+        cur = await db.execute(
+            """SELECT * FROM users
+               WHERE username LIKE ? OR first_name LIKE ? OR last_name LIKE ?
+               LIMIT 20""",
+            (search_pattern, search_pattern, search_pattern)
+        )
+
+    return [dict(r) for r in await cur.fetchall()]
+
+
+async def block_user(tg_id: int, blocked: bool = True) -> None:
+    """Заблокировать/разблокировать пользователя"""
+    db = await get_db()
+    await db.execute(
+        "UPDATE users SET blocked = ? WHERE tg_id = ?",
+        (1 if blocked else 0, tg_id)
+    )
+    await db.commit()
+
+
+async def is_user_blocked(tg_id: int) -> bool:
+    """Проверить, заблокирован ли пользователь"""
+    db = await get_db()
+    cur = await db.execute(
+        "SELECT blocked FROM users WHERE tg_id = ?",
+        (tg_id,)
+    )
+    row = await cur.fetchone()
+    return bool(row and row[0]) if row else False
+
+
+async def get_orders_by_user(tg_id: int, limit: int = 10) -> List[Dict[str, Any]]:
+    """Получить заказы пользователя"""
+    db = await get_db()
+    cur = await db.execute(
+        """SELECT o.*,
+           (SELECT json_group_array(json_object(
+               'product_name', oi.product_name,
+               'quantity', oi.quantity,
+               'price', oi.price
+           ))
+           FROM order_items oi WHERE oi.order_id = o.id) as items
+           FROM orders o
+           WHERE o.tg_id = ?
+           ORDER BY o.created_at DESC
+           LIMIT ?""",
+        (tg_id, limit)
+    )
+    orders = []
+    for row in await cur.fetchall():
+        order = dict(row)
+        import json
+        order["items"] = json.loads(order["items"]) if order.get("items") else []
+        orders.append(order)
+    return orders
+
+
+# --- Broadcast Extensions ---
+
+async def get_users_segment(segment: str) -> List[int]:
+    """Получить список tg_id пользователей по сегменту"""
+    db = await get_db()
+
+    if segment == "all":
+        cur = await db.execute("SELECT tg_id FROM users WHERE blocked = 0")
+    elif segment == "with_orders":
+        cur = await db.execute(
+            """SELECT DISTINCT u.tg_id FROM users u
+               JOIN orders o ON u.tg_id = o.tg_id
+               WHERE u.blocked = 0 AND o.status IN ('confirmed','processing','delivered')"""
+        )
+    elif segment == "no_orders":
+        cur = await db.execute(
+            """SELECT u.tg_id FROM users u
+               WHERE u.blocked = 0 AND u.tg_id NOT IN (
+                   SELECT DISTINCT tg_id FROM orders
+                   WHERE status IN ('confirmed','processing','delivered')
+               )"""
+        )
+    elif segment == "active_7d":
+        cur = await db.execute(
+            """SELECT DISTINCT u.tg_id FROM users u
+               JOIN orders o ON u.tg_id = o.tg_id
+               WHERE u.blocked = 0 AND o.created_at >= datetime('now', '-7 days')"""
+        )
+    else:
+        return []
+
+    return [row[0] for row in await cur.fetchall()]
+
+
+# --- Mass Operations ---
+
+async def mass_update_prices(category_id: Optional[int], percent_change: float) -> int:
+    """Массовое изменение цен (процент изменения, например: 10 = +10%, -5 = -5%)"""
+    db = await get_db()
+
+    if category_id:
+        cur = await db.execute(
+            """UPDATE products
+               SET price = ROUND(price * (1 + ? / 100.0), 2)
+               WHERE category_id = ? AND active = 1""",
+            (percent_change, category_id)
+        )
+    else:
+        cur = await db.execute(
+            """UPDATE products
+               SET price = ROUND(price * (1 + ? / 100.0), 2)
+               WHERE active = 1""",
+            (percent_change,)
+        )
+
+    await db.commit()
+    return cur.rowcount
+
+
+async def mass_update_stock(category_id: Optional[int], stock_value: int, mode: str = "set") -> int:
+    """
+    Массовое изменение остатков
+    mode: 'set' - установить значение, 'add' - добавить, 'subtract' - вычесть
+    """
+    db = await get_db()
+
+    if mode == "set":
+        sql = "UPDATE products SET stock = ? WHERE active = 1"
+        params = [stock_value]
+    elif mode == "add":
+        sql = "UPDATE products SET stock = stock + ? WHERE active = 1"
+        params = [stock_value]
+    elif mode == "subtract":
+        sql = "UPDATE products SET stock = MAX(0, stock - ?) WHERE active = 1"
+        params = [stock_value]
+    else:
+        return 0
+
+    if category_id:
+        sql += " AND category_id = ?"
+        params.append(category_id)
+
+    cur = await db.execute(sql, params)
+    await db.commit()
+    return cur.rowcount
+
+
+async def export_data(table: str) -> List[Dict[str, Any]]:
+    """Экспорт данных из таблицы"""
+    db = await get_db()
+
+    allowed_tables = ["users", "products", "orders", "categories", "promo_codes"]
+    if table not in allowed_tables:
+        return []
+
+    if table == "orders":
+        # Для заказов добавляем информацию о товарах
+        cur = await db.execute(
+            """SELECT o.*,
+               (SELECT json_group_array(json_object(
+                   'product_name', oi.product_name,
+                   'quantity', oi.quantity,
+                   'price', oi.price
+               ))
+               FROM order_items oi WHERE oi.order_id = o.id) as items
+               FROM orders o
+               ORDER BY o.created_at DESC"""
+        )
+    else:
+        cur = await db.execute(f"SELECT * FROM {table}")
+
+    rows = await cur.fetchall()
+    result = []
+    for row in rows:
+        data = dict(row)
+        if table == "orders" and data.get("items"):
+            import json
+            data["items"] = json.loads(data["items"])
+        result.append(data)
+
+    return result

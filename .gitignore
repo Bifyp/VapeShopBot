@@ -1,7 +1,16 @@
 bot.db
+*.db-shm
+*.db-wal
 *.pyc
 __pycache__/
 .env
 *.log
 .vscode/
 .idea/
+node_modules/
+dist/
+build/
+*.swp
+*.swo
+.DS_Store
+backups/

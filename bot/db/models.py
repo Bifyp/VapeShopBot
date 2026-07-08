@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS products (
     old_price REAL,
     photo_id TEXT,
     badge TEXT CHECK(badge IN ('HIT', 'NEW', 'SALE') OR badge IS NULL),
+    stock INTEGER DEFAULT 0 CHECK(stock >= 0),
     active INTEGER DEFAULT 1,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
@@ -67,6 +68,22 @@ CREATE TABLE IF NOT EXISTS settings (
     value TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS promo_codes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    code TEXT NOT NULL UNIQUE,
+    discount_type TEXT NOT NULL CHECK(discount_type IN ('percent', 'fixed')),
+    discount_value REAL NOT NULL CHECK(discount_value > 0),
+    min_order_amount REAL DEFAULT 0,
+    max_uses INTEGER DEFAULT NULL,
+    used_count INTEGER DEFAULT 0,
+    active INTEGER DEFAULT 1,
+    expires_at TIMESTAMP DEFAULT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_promo_codes_code ON promo_codes(code);
+CREATE INDEX IF NOT EXISTS idx_promo_codes_active ON promo_codes(active);
+
 CREATE INDEX IF NOT EXISTS idx_products_category ON products(category_id);
 CREATE INDEX IF NOT EXISTS idx_products_active ON products(active);
 CREATE INDEX IF NOT EXISTS idx_products_brand ON products(brand);
@@ -82,4 +99,6 @@ DEFAULT_SETTINGS = {
     "currency": "zł",
     "delivery_info": "Доставка 24ч по Польше",
     "min_free_delivery": "200",
+    "min_order_amount": "50",
+    "working_hours": "Пн-Вс: 9:00-21:00",
 }

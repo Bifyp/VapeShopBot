@@ -32,7 +32,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-dark-bg text-white">
-      <Header cartCount={count} onCartClick={() => setPage('cart')} onSearchClick={() => setPage('search')} />
+      <Header cartCount={count} onCartClick={() => setPage('cart')} onSearchClick={() => setPage('search')} onSupportClick={() => {}} />
 
       {page === 'home' && <HomePage onAdd={handleAdd} onViewCategory={handleViewCategory} />}
       {page === 'cart' && (

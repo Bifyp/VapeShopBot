@@ -15,11 +15,13 @@ def back_to(cb: str) -> InlineKeyboardMarkup:
 
 # --- Start ---
 
-def start_keyboard(webapp_url: str = "") -> InlineKeyboardMarkup:
+def start_keyboard(webapp_url: str = "", is_admin: bool = False) -> InlineKeyboardMarkup:
     rows = []
     if webapp_url:
         rows.append([InlineKeyboardButton(text="🛒 Открыть магазин", web_app=WebAppInfo(url=webapp_url))])
-    rows.append([btn("🔧 Админ-панель", "admin")])
+    rows.append([btn("📦 Мои заказы", "my_orders")])
+    if is_admin:
+        rows.append([btn("🔧 Админ-панель", "admin")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -30,7 +32,11 @@ def admin_keyboard() -> InlineKeyboardMarkup:
         [btn("📂 Категории", "adm:categories")],
         [btn("📦 Товары", "adm:products")],
         [btn("🔥 Акции", "adm:promos")],
+        [btn("🎟 Промокоды", "adm:promo_codes")],
         [btn("📋 Заказы", "adm:orders")],
+        [btn("👥 Пользователи", "adm:users")],
+        [btn("⚙️ Настройки", "adm:settings")],
+        [btn("🔧 Массовые операции", "adm:mass_ops")],
         [btn("📊 Статистика", "adm:stats")],
     ])
 
@@ -97,6 +103,7 @@ def product_detail_kb(prod_id: int) -> InlineKeyboardMarkup:
         [btn("💰 Цена", f"adm:prod:edit:price:{prod_id}"), btn("💰 Старая цена", f"adm:prod:edit:old_price:{prod_id}")],
         [btn("🏷 Бейдж", f"adm:prod:edit:badge:{prod_id}"), btn("📷 Фото", f"adm:prod:edit:photo:{prod_id}")],
         [btn("🧪 Вкус", f"adm:prod:edit:flavor:{prod_id}"), btn("💨 Никотин", f"adm:prod:edit:nicotine:{prod_id}")],
+        [btn("📊 Остаток", f"adm:prod:edit:stock:{prod_id}")],
         [btn("🔄 Вкл/Выкл", f"adm:prod:toggle:{prod_id}")],
         [btn("🗑 Удалить", f"adm:prod:del:{prod_id}")],
         [btn("◀️ Назад", "adm:prod:list")],
