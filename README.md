@@ -36,7 +36,7 @@
   ║   [ Профиль ]           ║    Профиль            ║    Промокоды       ║
   ║                         ║                       ║    Настройки       ║
   ║  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ ║
-  ║   STATUS: // ONLINE   ▌  DB: SQLite   ▌  PYTHON: 3.10+   ▌  v1.0    ║
+  ║   STATUS: // ONLINE   ▌  DB: SQLite   ▌  PYTHON: 3.10+   ▌  v1.0     ║
   ╚══════════════════════════════════════════════════════════════════════╝
 ```
 
@@ -68,7 +68,7 @@
 │   BOT               BACKEND            FRONTEND                 │
 │   ─────────────     ─────────────────  ─────────────────────    │
 │   Aiogram 3.x       FastAPI            React 18                 │
-│   SQLite            Pydantic           TypeScript                │
+│   SQLite            Pydantic           TypeScript               │
 │   asyncio           JWT Auth           Vite                     │
 │                     CORS               Tailwind CSS             │
 │                                                                 │
@@ -262,7 +262,7 @@ VITE_BOT_USERNAME=your_bot_username
  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
  ░                                                    ░
  ░        // VAPESHOPBOT · TELEGRAM E-COMMERCE · v1.0 ░
- ░            CREATED: 2026                          ░
+ ░            CREATED: 2026                           ░
  ░                                                    ░
  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
 ```
