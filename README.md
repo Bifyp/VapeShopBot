@@ -9,7 +9,7 @@
   ╚═══╝  ╚═╝  ╚═╝╚═╝     ╚══════╝╚══════╝╚═╝  ╚═╝ ╚═════╝ ╚═╝     ╚═════╝  ╚═════╝    ╚═╝   
 ```
 
-**`// VAPE SHOP · TELEGRAM E-COMMERCE BOT v1.0`**
+**`// VAPESHOPBOT · TELEGRAM E-COMMERCE BOT v1.0`**
 
 *бот · веб-приложение · админ-панель · автоматизация заказов*
 
@@ -29,7 +29,7 @@
   ╔══════════════════════════════════════════════════════════════════════╗
   ║                                                                      ║
   ║   USER BOT              ║   WEB APP             ║   ADMIN PANEL      ║
-  ║   ─────────────         ║   ─────────────       ║   ─────────────    ║
+  ║   ───────────────       ║   ───────────────     ║   ───────────────  ║
   ║   [ Каталог ]           ║    Каталог товаров    ║    Товары          ║
   ║   [ Корзина ]           ║    Корзина            ║    Заказы          ║
   ║   [ Заказы ]       ━━━━━║━━  Оформление    ━━━━━║━━  Пользователи    ║
@@ -68,7 +68,7 @@
 │   BOT               BACKEND            FRONTEND                 │
 │   ─────────────     ─────────────────  ─────────────────────    │
 │   Aiogram 3.x       FastAPI            React 18                 │
-│   SQLite            Pydantic           TypeScript               │
+│   SQLite            Pydantic           TypeScript                │
 │   asyncio           JWT Auth           Vite                     │
 │                     CORS               Tailwind CSS             │
 │                                                                 │
@@ -90,7 +90,7 @@
 ## `> ARCHITECTURE.MAP`
 
 ```
-vape-shop-bot/
+vapeshopbot/
 │
 ├── bot/
 │   ├── main.py              точка входа бота
@@ -158,7 +158,7 @@ vape-shop-bot/
 
 ```bash
 git clone <repo_url>
-cd vape-shop-bot
+cd vapeshopbot
 ```
 
 ### 2. Запуск бота
@@ -261,7 +261,7 @@ VITE_BOT_USERNAME=your_bot_username
 ```
  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
  ░                                                    ░
- ░        // VapeShopBot · TELEGRAM E-COMMERCE · v1.0 ░
+ ░        // VAPESHOPBOT · TELEGRAM E-COMMERCE · v1.0 ░
  ░            CREATED: 2026                          ░
  ░                                                    ░
  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
@@ -270,5 +270,3 @@ VITE_BOT_USERNAME=your_bot_username
 *по вопросам — свяжитесь с разработчиком*
 
 </div>
-#   V a p e S h o p B o t  
- 
